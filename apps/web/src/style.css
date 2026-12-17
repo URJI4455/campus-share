@@ -218,6 +218,28 @@ select:focus-visible {
   background: #fff8e9;
   color: #5c420b;
 }
+.verification-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #d9dcf5;
+  background: #f2f3ff;
+  color: #35365c;
+  font-size: 14px;
+}
+.verification-banner .button {
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .verification-banner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+  }
+}
 .success-box {
   padding: 16px;
   border: 1px solid #a4d9bd;
@@ -952,3 +974,4 @@ tbody tr:last-child td {
     transition: none !important;
   }
 }
+
