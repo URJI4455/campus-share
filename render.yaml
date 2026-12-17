@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: corepack enable && corepack prepare pnpm@11.25.0 --activate && pnpm install --frozen-lockfile --prod=false && pnpm --filter @campus-share/api build
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm --filter @campus-share/api build
     startCommand: cd apps/api && node dist/db/migrate.js && node dist/db/seed.js && node dist/bootstrap.js
     healthCheckPath: /healthz
     envVars:
@@ -50,7 +50,7 @@ services:
   - type: web
     name: campus-share-web
     runtime: static
-    buildCommand: corepack enable && corepack prepare pnpm@11.25.0 --activate && pnpm install --frozen-lockfile --prod=false && pnpm --filter @campus-share/web build
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm --filter @campus-share/web build
     staticPublishPath: apps/web/dist
     routes:
       - type: rewrite
