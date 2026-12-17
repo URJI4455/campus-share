@@ -35,7 +35,7 @@ services:
       - key: IDENTITY_HMAC_KEY_VERSION
         value: "1"
       - key: WEB_ORIGIN
-        value: https://campus-share-web.onrender.com
+        value: https://campus-share-web-790t.onrender.com
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
@@ -60,4 +60,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE
-        value: https://campus-share-api.onrender.com/api/v1
+        value: https://campus-share-api-x2ho.onrender.com/api/v1
