@@ -1,0 +1,17 @@
+{
+  "name": "Campus Share",
+  "short_name": "Campus Share",
+  "description": "A verified-student marketplace and Lost & Found service.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F6FC",
+  "theme_color": "#4C4DD3",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

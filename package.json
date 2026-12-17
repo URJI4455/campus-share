@@ -1,0 +1,25 @@
+{
+  "name": "campus-share",
+  "version": "1.5.1",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @campus-share/api --filter @campus-share/web dev",
+    "dev:api": "pnpm --filter @campus-share/api dev",
+    "dev:web": "pnpm --filter @campus-share/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "playwright test",
+    "db:migrate": "pnpm --filter @campus-share/api db:migrate",
+    "db:seed": "pnpm --filter @campus-share/api db:seed",
+    "format:check": "prettier --check .",
+    "start:api": "pnpm --filter @campus-share/api start",
+    "start:web": "pnpm --filter @campus-share/web preview"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3"
+  }
+}

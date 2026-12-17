@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: campus-share-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable && corepack prepare pnpm@11.25.0 --activate && pnpm install --frozen-lockfile --prod=false && pnpm --filter @campus-share/api build
+    startCommand: cd apps/api && node dist/db/migrate.js && node dist/db/seed.js && node dist/bootstrap.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: WORKER_ENABLED
+        value: "true"
+      - key: ALLOW_DEMO_SEED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: COOKIE_SECRET
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: IDENTITY_HMAC_KEY
+        sync: false
+      - key: IDENTITY_HMAC_KEY_VERSION
+        value: "1"
+      - key: WEB_ORIGIN
+        value: https://campus-share-web.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+
+  - type: web
+    name: campus-share-web
+    runtime: static
+    buildCommand: corepack enable && corepack prepare pnpm@11.25.0 --activate && pnpm install --frozen-lockfile --prod=false && pnpm --filter @campus-share/web build
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE
+        value: https://campus-share-api.onrender.com/api/v1

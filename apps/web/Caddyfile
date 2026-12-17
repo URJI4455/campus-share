@@ -1,0 +1,13 @@
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	@api path /api/v1/*
+	reverse_proxy @api api:3000
+
+	@health path /healthz
+	reverse_proxy @health api:3000
+
+	root * /srv
+	try_files {path} /index.html
+	file_server
+}
