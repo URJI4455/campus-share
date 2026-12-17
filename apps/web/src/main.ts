@@ -90,7 +90,7 @@ function nav() {
 }
 function shell(content: string) {
   root.innerHTML = `${import.meta.env.DEV ? '<div class="dev-banner">Local demo environment — seed records are synthetic and not official HU data.</div>' : ""}<header class="topbar"><a class="brand" href="/?page=home" data-page="home"><span class="brand-mark">C</span><span>Campus Share</span></a><div class="top-actions">${actor ? `${actor.role ? `<button class="text-button" data-page="admin">Admin</button>` : ""}<span class="user-chip">@${esc(actor.username)}</span><button class="text-button" id="signout">Sign out</button>` : `<a href="#signin" data-page="signin">Sign in</a>`}</div></header>
-  ${alertText ? `<div role="status" class="toast">${esc(alertText)}</div>` : ""}<main id="main" class="main-content">${content}</main>${actor ? nav() : ""}`;
+  ${alertText ? `<div role="status" class="toast">${esc(alertText)}</div>` : ""}${actor && actor.verificationStatus !== "verified" && page !== "account" && !actor.role ? `<div class="verification-banner" role="status"><span>${actor.verificationStatus === "pending" ? "Your student verification is awaiting review." : actor.verificationStatus === "info_requested" ? "The verification team requested more information." : actor.verificationStatus === "identity_conflict" ? "Your verification needs an identity review." : "Complete student verification to unlock Campus Share services."}</span><button class="button secondary" data-page="account">${actor.verificationStatus === "info_requested" ? "Review request" : actor.verificationStatus === "unverified" ? "Complete verification" : "Check status"}</button></div>` : ""}<main id="main" class="main-content">${content}</main>${actor ? nav() : ""}`;
   root.querySelectorAll<HTMLElement>("[data-page]").forEach((el) =>
     el.addEventListener("click", (e) => {
       e.preventDefault();
@@ -118,7 +118,7 @@ function renderAuthForm(mode: "login" | "register" = "login") {
   host.innerHTML =
     mode === "login"
       ? `<form id="login-form" class="form-stack"><h2>Welcome back</h2><label>Email or username<input name="identifier" autocomplete="username" required /></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required /></label><div class="button-row"><button class="link-button" type="button" id="forgot-password">Forgot password?</button><button class="link-button" type="button" id="resend-email">Resend verification email</button></div><button class="button primary" type="submit">Sign in</button><p class="form-note">Demo access is available in the README for local development.</p></form>`
-      : `<form id="register-form" class="form-stack"><h2>Create your account</h2><p class="muted">Email verification confirms email access. Student verification is a separate step.</p><label>Email<input name="email" type="email" autocomplete="email" required /></label><label>Username<input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required /></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required /><small>Use at least 8 characters.</small></label><button class="button primary" type="submit">Create account</button></form>`;
+      : `<form id="register-form" class="form-stack"><h2>Create your account</h2><p class="muted"><strong>Two steps:</strong> First confirm your email from the link we send. Then sign in; Campus Share will open the student verification form so you can submit your HU ID details and photos.</p><label>Email<input name="email" type="email" autocomplete="email" required /></label><label>Username<input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required /></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required /><small>Use at least 8 characters.</small></label><button class="button primary" type="submit">Create account</button></form>`;
   root.querySelectorAll<HTMLElement>("[data-auth-tab]").forEach((btn) =>
     btn.addEventListener("click", () => {
       root
@@ -190,6 +190,14 @@ async function login(form: FormData) {
     }
     if (data.mfaRequired) {
       setPage("mfa");
+      return;
+    }
+    if (data.actor.verificationStatus !== "verified") {
+      page = "account";
+      history.replaceState(null, "", "/?page=account");
+      alertText =
+        "Email confirmed. Step 2 is student verification: complete the form below to unlock student services.";
+      await render();
       return;
     }
     setPage("home");
@@ -328,10 +336,19 @@ async function accountView() {
   ]);
   const previous = apps.applications[0];
   appealTargets = restrictions.appealTargets ?? [];
+  const awaitingReview = ["pending", "identity_conflict"].includes(
+    previous?.status,
+  );
+  const attemptsExhausted =
+    previous?.status === "rejected" && previous?.attempt_number >= 2;
   const form =
     data.actor.verificationStatus === "verified"
       ? `<div class="success-box">Your student account is verified. Student services are available.</div>`
-      : `<div class="callout"><strong>Student verification is separate from email verification.</strong> You need your HU ID card showing your academic unit before submitting this form.</div>
+      : awaitingReview
+        ? `<div class="callout"><strong>Your application is with the verification team.</strong> You do not need to submit it again. Check this page for updates or a request for more information.</div>`
+        : attemptsExhausted
+          ? `<div class="callout"><strong>Your available submission attempts have been used.</strong> Contact Campus Share support for help resolving your verification status.</div>`
+          : `<div class="callout"><strong>Step 2: Verify that you are a Haramaya University student.</strong> Email verification only confirms access to your email. Complete this form with the details on your HU ID card and upload clear photos of both sides. Accepted image formats: JPEG, PNG, or WebP; maximum 5 MB each.</div>
     <form id="verification-form" class="form-grid"><label>University<select name="universityId" id="uni-select" required></select></label><label>Campus<select name="campusId" id="campus-select" required></select></label><label>Department / academic unit<select name="academicUnitId" id="unit-select" required disabled><option value="">Choose a campus first</option></select></label><label>Batch<select name="batch" required>${["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year", "GC"].map((x) => `<option ${previous?.batch === x ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>Full name on your ID card<input name="fullName" value="${esc(previous?.full_name_private ?? "")}" required /></label><label>Student ID number<input name="studentId" value="${esc(previous?.student_id_normalized ?? "")}" required /></label><label>Phone number (+251...)<input name="phone" value="${esc(previous?.phone_e164_private ?? "")}" placeholder="+2519XXXXXXXX" pattern="\\+251[0-9]{9}" required /></label><label>ID card front<input name="idFront" type="file" accept="image/jpeg,image/png,image/webp" required /></label><label>ID card back<input name="idBack" type="file" accept="image/jpeg,image/png,image/webp" required /></label><button class="button primary span-2">Submit for review</button></form>`;
   return `${heading("YOUR ACCOUNT", "Account & verification", `Signed in as ${data.actor.email}`)}<section class="panel"><h2>Restrictions & appeals</h2>${restrictions.restrictions.map((r: any) => `<div class="history-row"><div><strong>${esc(r.restriction_code.replaceAll("_", " "))}</strong><p>${esc(r.reason_code)}${r.reason_text ? ` · ${esc(r.reason_text)}` : ""}</p><small>${r.expires_at ? `Expires ${new Date(r.expires_at).toLocaleString()}` : "No expiry set"}</small></div>${r.appealPending ? `<span>Appeal pending</span>` : `<button class="button secondary" data-appeal-target="${r.id}">Appeal</button>`}</div>`).join("") || `<p>No active account restrictions.</p>`}<form id="student-appeal-form" class="form-stack" hidden><input type="hidden" name="targetId"/><input type="hidden" name="targetType" value="account_restriction"/><label>Explain your appeal<textarea name="message" maxlength="2000" required></textarea></label><button class="button primary">Submit appeal</button></form></section><div class="account-grid"><section class="panel"><h2>Student verification</h2><p class="muted">Current status: <strong class="status">${esc(statusLabel(data.actor.verificationStatus))}</strong></p>${apps.applications.map((a: any) => `<div class="history-row"><span>${esc(statusLabel(a.status))}</span><small>${new Date(a.created_at).toLocaleDateString()}</small><p>${esc(a.decision_reason_code ?? "")}${a.additional_info ? ` · ${esc(a.additional_info)}` : ""}</p></div>`).join("")}${form}</section><section class="panel"><h2>Profile</h2>${data.actor.avatar_media_id ? `<img class="profile-avatar" src="${imageUrl(data.actor.avatar_media_id)}" alt="Profile avatar"/>` : ""}<form id="profile-form" class="form-stack"><label>Username<input name="username" value="${esc(data.actor.username_display)}" minlength="3" maxlength="20" /></label><label>Short bio<textarea name="bio" maxlength="100" rows="3">${esc(data.actor.bio ?? "")}</textarea><small>100 characters maximum.</small></label><label>Profile photo<input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" /></label><button class="button secondary">Save profile</button></form><hr/><h3>Notification email settings</h3><form id="notification-preferences" class="form-stack"><label><input type="checkbox" name="emailLfMatches" ${prefs.preferences.email_lf_matches ? "checked" : ""}/> Email me about possible Lost & Found matches</label><label><input type="checkbox" name="emailExpirations" ${prefs.preferences.email_expirations ? "checked" : ""}/> Email me about content expiration</label><button class="button secondary">Save notification settings</button></form><hr/><h3>Change password</h3><form id="change-password" class="form-stack"><label>Current password<input type="password" name="currentPassword" autocomplete="current-password" required/></label><label>New password<input type="password" name="password" minlength="8" autocomplete="new-password" required/></label><button class="button secondary">Change password</button></form><hr/><h3>Active sessions</h3><button class="button secondary" id="revoke-other-sessions">Sign out other devices</button>${sessions.sessions.map((s: any) => `<div class="history-row"><span>${esc(s.browser ?? "Browser")} · ${esc(s.os ?? "Unknown OS")} (${esc(s.device_type)})</span><small>Active ${new Date(s.last_active_at).toLocaleString()}</small>${s.id !== data.actor.current_session_id ? `<button class="link-button" data-revoke-session="${s.id}">Sign out</button>` : ""}</div>`).join("")}<hr/><button class="button secondary" data-page="my-activity">My activity</button><button class="button secondary" data-page="notifications">Notifications</button><button class="button danger-outline" data-page="delete-account">Delete account</button></section></div>`;
 }
@@ -582,6 +599,14 @@ async function render() {
       return;
     }
     if (page === "signin") page = "home";
+    if (
+      !actor.role &&
+      actor.verificationStatus !== "verified" &&
+      page === "home"
+    ) {
+      page = "account";
+      history.replaceState(null, "", "/?page=account");
+    }
     if (actor.role && !actor.mfaEnabled && page !== "mfa-setup") {
       page = "mfa-setup";
       history.replaceState(null, "", "/?page=mfa-setup");
@@ -1365,13 +1390,26 @@ async function loadUnits(campusId: string) {
     select.innerHTML = '<option value="">Choose a campus first</option>';
     return;
   }
-  const d = await api<any>(`/reference/campuses/${campusId}/academic-units`);
-  select.disabled = false;
-  select.innerHTML =
-    `<option value="">Choose academic unit</option>` +
-    d.academicUnits
-      .map((u: any) => `<option value="${u.id}">${esc(u.name)}</option>`)
-      .join("");
+  select.disabled = true;
+  select.innerHTML = '<option value="">Loading academic units…</option>';
+  try {
+    const d = await api<any>(`/reference/campuses/${campusId}/academic-units`);
+    select.disabled = false;
+    select.innerHTML =
+      `<option value="">Choose academic unit</option>` +
+      d.academicUnits
+        .map((u: any) => `<option value="${u.id}">${esc(u.name)}</option>`)
+        .join("");
+    if (!d.academicUnits.length) {
+      select.disabled = true;
+      select.innerHTML =
+        '<option value="">No active units for this campus</option>';
+    }
+  } catch (e) {
+    select.innerHTML =
+      '<option value="">Could not load units. Retry by changing campus.</option>';
+    flash((e as Error).message);
+  }
 }
 async function loadCatalogs() {
   const uni = root.querySelector<HTMLSelectElement>("#uni-select");
@@ -1383,6 +1421,9 @@ async function loadCatalogs() {
   });
 }
 async function submitVerification(form: HTMLFormElement) {
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (submit?.disabled) return;
+  const progress = form.querySelector<HTMLElement>("#verification-progress");
   try {
     const f = new FormData(form);
     const front = form.querySelector<HTMLInputElement>('input[name="idFront"]')
@@ -1391,8 +1432,21 @@ async function submitVerification(form: HTMLFormElement) {
       ?.files?.[0];
     if (!front || !back)
       throw new Error("Both sides of your ID card are required.");
+    for (const file of [front, back]) {
+      if (file.size > 5 * 1024 * 1024)
+        throw new Error("Each ID image must be 5 MB or smaller.");
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+        throw new Error("Use JPEG, PNG, or WebP images for your ID card.");
+    }
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = "Uploading ID images…";
+    }
+    if (progress) progress.textContent = "Uploading the front of your ID card…";
     const frontId = await upload(front, "verification_id_front");
+    if (progress) progress.textContent = "Uploading the back of your ID card…";
     const backId = await upload(back, "verification_id_back");
+    if (progress) progress.textContent = "Submitting your application…";
     await api("/me/verification", {
       method: "POST",
       body: JSON.stringify({
@@ -1407,10 +1461,16 @@ async function submitVerification(form: HTMLFormElement) {
         idBackMediaId: backId,
       }),
     });
+    if (actor) actor.verificationStatus = "pending";
     flash("Verification submitted. The Founder will review it.");
-    await render();
   } catch (e) {
     flash((e as Error).message);
+  } finally {
+    if (form.isConnected && submit) {
+      submit.disabled = false;
+      submit.textContent = "Submit for review";
+      if (progress) progress.textContent = "";
+    }
   }
 }
 async function decideVerification(id: string, decision: string) {
@@ -1553,3 +1613,4 @@ if ("serviceWorker" in navigator)
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 await handleMagicLinks();
 if (!new URLSearchParams(location.search).has("reset")) await render();
+
