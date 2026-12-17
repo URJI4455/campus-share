@@ -1,9 +1,8 @@
 import "../env.js";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import pg from "pg";
+import { pool } from "../db.js";
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const migrationsDir = path.resolve(process.cwd(), "../../database/migrations");
 try {
   await pool.query(
