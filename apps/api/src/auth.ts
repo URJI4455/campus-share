@@ -516,8 +516,11 @@ export function registerAuthRoutes(app: import("fastify").FastifyInstance) {
       secure: process.env.NODE_ENV === "production",
       // Render assigns separate sites under onrender.com to the web and API
       // services. Allow the credentialed cross-site API request in production.
-      // Secure is enabled in production, as required for SameSite=None.
+      // Secure is required for SameSite=None and Partitioned. Partitioning lets
+      // browsers send this first-party-per-web-app session when third-party
+      // cookies are blocked by default.
       sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
+      partitioned: process.env.NODE_ENV === "production",
       maxAge: 90 * 24 * 60 * 60,
     });
     const profile = await query<any>(
