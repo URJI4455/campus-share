@@ -424,6 +424,31 @@ select:focus-visible {
 .narrow {
   max-width: 520px;
 }
+.mfa-qr {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin: 16px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.mfa-manual-key {
+  margin: 12px 0;
+}
+.mfa-manual-key summary {
+  color: var(--primary);
+  cursor: pointer;
+  font-weight: 600;
+}
+.mfa-manual-key code {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .toolbar {
   display: flex;
   align-items: end;

@@ -1,5 +1,6 @@
 import { api, setCsrf, refreshCsrf, imageUrl } from "./api";
 import { escapeHtml as esc, statusLabel } from "./ui-utils";
+import QRCode from "qrcode";
 import "./style.css";
 
 type Actor = {
@@ -1542,15 +1543,51 @@ async function removeContent(value: string) {
   }
 }
 async function setupMfa() {
+  const button = root.querySelector<HTMLButtonElement>("#mfa-setup");
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = "Generating setup code…";
   try {
     const d = await api<any>("/auth/mfa/setup", { method: "POST", body: "{}" });
     const host = root.querySelector<HTMLDivElement>("#mfa-secret");
-    if (host)
-      host.innerHTML = `<p>Authenticator setup secret (keep private):</p><code>${esc(d.secret)}</code><p class="wrap">${esc(d.otpauthUrl)}</p>`;
+    if (host) {
+      const instructions = document.createElement("p");
+      let qr: HTMLImageElement | undefined;
+      try {
+        qr = document.createElement("img");
+        qr.className = "mfa-qr";
+        qr.alt = "Private authenticator setup QR code";
+        qr.src = await QRCode.toDataURL(d.otpauthUrl, {
+          errorCorrectionLevel: "M",
+          margin: 2,
+          width: 240,
+        });
+        instructions.textContent =
+          "Scan this code with your authenticator app. Keep it private.";
+      } catch {
+        instructions.textContent =
+          "QR generation failed. Open the manual setup key below in your authenticator app.";
+        qr = undefined;
+      }
+
+      const manual = document.createElement("details");
+      manual.className = "mfa-manual-key";
+      const summary = document.createElement("summary");
+      summary.textContent = "Can't scan? Enter the setup key manually";
+      const label = document.createElement("p");
+      label.textContent = "Authenticator setup key (keep private):";
+      const secret = document.createElement("code");
+      secret.textContent = d.secret;
+      manual.append(summary, label, secret);
+      host.replaceChildren(instructions, ...(qr ? [qr] : []), manual);
+    }
     const f = root.querySelector<HTMLFormElement>("#mfa-confirm");
     if (f) f.hidden = false;
   } catch (e) {
     flash((e as Error).message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Generate new setup code";
   }
 }
 async function confirmMfa(form: FormData) {
