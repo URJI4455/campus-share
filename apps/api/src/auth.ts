@@ -514,7 +514,10 @@ export function registerAuthRoutes(app: import("fastify").FastifyInstance) {
       path: "/",
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      // Render assigns separate sites under onrender.com to the web and API
+      // services. Allow the credentialed cross-site API request in production.
+      // Secure is enabled in production, as required for SameSite=None.
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
       maxAge: 90 * 24 * 60 * 60,
     });
     const profile = await query<any>(
