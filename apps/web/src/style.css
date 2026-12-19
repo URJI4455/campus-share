@@ -5,15 +5,15 @@
     -apple-system,
     "Segoe UI",
     sans-serif;
-  color: #171b2e;
+  color: #17182e;
   background: #f5f6fc;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --primary: #4c4dd3;
+  --primary: #6e72e3;
   --primary-soft: #eef0ff;
-  --ink: #171b2e;
-  --muted: #697187;
-  --line: #e3e7f1;
+  --ink: #17182e;
+  --muted: #74758a;
+  --line: #e7e8f2;
   --surface: #fff;
   --danger: #b42332;
   --success: #16794e;
@@ -518,17 +518,127 @@ select:focus-visible {
   gap: 24px;
 }
 .detail-gallery {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 14px;
+  background: #f5f6fc;
+}
+.detail-gallery::-webkit-scrollbar {
+  display: none;
+}
+.gallery-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  min-height: 220px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-  align-content: start;
+  place-items: center;
+  position: relative;
+  scroll-snap-align: start;
 }
 .detail-gallery img {
   width: 100%;
-  max-height: 420px;
+  height: 100%;
+  max-height: 440px;
   object-fit: contain;
   background: #f5f6fc;
   border-radius: 12px;
+}
+.gallery-placeholder {
+  color: var(--muted);
+}
+.gallery-slide:has(img:not([hidden])) .gallery-placeholder {
+  display: none;
+}
+.gallery-controls,
+.search-control,
+.poster-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gallery-controls {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.search-control input {
+  min-width: 0;
+}
+.search-control button,
+.poster-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  color: var(--primary);
+  padding: 10px;
+}
+.search-status,
+.publication-error {
+  font-size: 13px;
+  color: var(--muted);
+}
+.publication-error {
+  color: #a62332;
+}
+.detail-info {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.detail-info p {
+  margin: 0;
+}
+.detail-description {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.poster-card {
+  text-align: left;
+  color: var(--ink);
+}
+.avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e9eaff;
+  color: #4144ad;
+  font-weight: 700;
+}
+.avatar img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.verified-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #6266dc;
+  color: white;
+  font-size: 11px;
+  vertical-align: middle;
+}
+.listing-image {
+  width: 100%;
+  border: 0;
+  position: relative;
+  padding: 0;
+}
+.listing-image img {
+  position: absolute;
+  inset: 0;
+}
+.listing-image:has(img:not([hidden])) > span {
+  visibility: hidden;
 }
 @media (max-width: 720px) {
   .detail-layout {
@@ -644,6 +754,28 @@ select:focus-visible {
 }
 .account-grid > .panel {
   min-width: 0;
+}
+.account-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.account-panel {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.account-panel > h2 {
+  margin: 0;
+}
+.account-panel > .avatar,
+.profile-panel > .avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 28px;
+}
+@media (max-width: 720px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .account-grid .panel > h2 {
   margin-bottom: 18px;
@@ -999,4 +1131,3 @@ tbody tr:last-child td {
     transition: none !important;
   }
 }
-

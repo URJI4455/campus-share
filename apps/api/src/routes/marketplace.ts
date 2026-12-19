@@ -56,9 +56,10 @@ export function registerMarketplaceRoutes(app: FastifyInstance) {
       const { rows } = await query<any>(
         `SELECT l.id,l.owner_user_id,l.listing_type,l.title,l.description,l.price_etb,l.borrow_days_max,l.status,l.expires_at,l.created_at,
       c.id AS category_id,c.name AS category,ca.name AS campus,u.username_display AS owner_username,
+      (p.verification_status='verified') AS owner_verified,p.avatar_media_id AS owner_avatar_id,
       (SELECT ma.id FROM listing_media lm JOIN media_assets ma ON ma.id=lm.media_id WHERE lm.listing_id=l.id ORDER BY lm.sort_order LIMIT 1) AS image_id
       FROM marketplace_listings l JOIN categories c ON c.id=l.category_id JOIN campuses ca ON ca.id=l.campus_id
-      JOIN users u ON u.id=l.owner_user_id WHERE ${where.join(" AND ")} ORDER BY l.created_at DESC LIMIT $${values.length}`,
+      JOIN users u ON u.id=l.owner_user_id LEFT JOIN student_profiles p ON p.user_id=u.id WHERE ${where.join(" AND ")} ORDER BY l.created_at DESC LIMIT $${values.length}`,
         values,
       );
       return { listings: rows };
@@ -205,10 +206,12 @@ export function registerMarketplaceRoutes(app: FastifyInstance) {
       const { rows } = await query<any>(
         `SELECT l.id,l.owner_user_id,l.listing_type,l.title,l.description,l.price_etb,l.borrow_days_max,l.status,l.expires_at,l.created_at,
       c.name AS category,ca.name AS campus,u.username_display AS owner_username,
-      COALESCE(json_agg(json_build_object('id',ma.id,'mimeType',ma.mime_type)) FILTER (WHERE ma.id IS NOT NULL),'[]') AS media
+      (p.verification_status='verified') AS owner_verified,p.avatar_media_id AS owner_avatar_id,
+      COALESCE(json_agg(json_build_object('id',ma.id,'mimeType',ma.mime_type) ORDER BY lm.sort_order) FILTER (WHERE ma.id IS NOT NULL),'[]') AS media
       FROM marketplace_listings l JOIN categories c ON c.id=l.category_id JOIN campuses ca ON ca.id=l.campus_id JOIN users u ON u.id=l.owner_user_id
+      LEFT JOIN student_profiles p ON p.user_id=u.id
       LEFT JOIN listing_media lm ON lm.listing_id=l.id LEFT JOIN media_assets ma ON ma.id=lm.media_id AND ma.status='attached'
-      WHERE l.id=$1 AND l.status IN ('active','unavailable') GROUP BY l.id,c.name,ca.name,u.username_display`,
+      WHERE l.id=$1 AND l.status IN ('active','unavailable') GROUP BY l.id,c.name,ca.name,u.username_display,p.verification_status,p.avatar_media_id`,
         [id],
       );
       if (!rows[0])

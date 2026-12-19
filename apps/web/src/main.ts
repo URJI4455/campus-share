@@ -1,6 +1,14 @@
 import { api, setCsrf, refreshCsrf, imageUrl } from "./api";
 import { escapeHtml as esc, statusLabel } from "./ui-utils";
 import QRCode from "qrcode";
+import {
+  avatar,
+  feedCard,
+  gallery,
+  listingPrice,
+  relativeTime,
+  verifiedBadge,
+} from "./feed-ui";
 import "./style.css";
 
 type Actor = {
@@ -16,14 +24,18 @@ const root = document.querySelector<HTMLDivElement>("#app")!;
 let actor: Actor | null = null;
 let page = "home";
 let loading = false;
+let renderPending = false;
 let alertText = "";
 let marketType = "";
 let marketCategory = "";
-let lfType = "lost";
+let lfType = "";
 let marketCampus = "";
 let marketAvailable = false;
 let lfCampus = "";
 let lfCategory = "";
+let marketQuery = "";
+let lfQuery = "";
+let searchVersion = 0;
 let appealTargets: any[] = [];
 function flash(message: string) {
   alertText = message;
@@ -75,6 +87,7 @@ function showInApp(title: string, message: string) {
   dialog.showModal();
 }
 function setPage(value: string) {
+  searchVersion++;
   page = value;
   history.replaceState(null, "", `/?page=${encodeURIComponent(value)}`);
   void render();
@@ -102,6 +115,7 @@ function shell(content: string) {
   root
     .querySelector("#signout")
     ?.addEventListener("click", () => void logout());
+  bindImageFallbacks(root);
 }
 function heading(kicker: string, title: string, description: string = "") {
   return `<div class="page-heading"><p class="eyebrow">${esc(kicker)}</p><h1>${esc(title)}</h1>${description ? `<p>${esc(description)}</p>` : ""}</div>`;
@@ -259,9 +273,7 @@ async function marketView() {
   if (marketCategory) params.set("category", marketCategory);
   if (marketCampus) params.set("campus", marketCampus);
   if (marketAvailable) params.set("available", "true");
-  const q = (
-    root.querySelector<HTMLInputElement>("#market-search")?.value ?? ""
-  ).trim();
+  const q = marketQuery.trim();
   if (q) params.set("q", q);
   const [data, cats, campuses] = await Promise.all([
     api<any>(`/marketplace/listings?${params}`),
@@ -273,14 +285,9 @@ async function marketView() {
         `/reference/universities/${campuses.universities[0].id}/campuses`,
       )
     : { campuses: [] };
-  const cards = data.listings
-    .map(
-      (l: any) =>
-        `<article class="listing-card"><div class="listing-image">${l.image_id ? `<img src="${imageUrl(l.image_id)}" alt="${esc(l.title)}" />` : '<span aria-hidden="true">▣</span>'}</div><div class="listing-body"><div class="card-meta"><span class="tag">${esc(l.listing_type.replaceAll("_", " "))}</span><span>${esc(l.campus)}</span></div><button class="card-title" data-detail-listing="${l.id}">${esc(l.title)}</button><p class="price">ETB ${Number(l.price_etb).toLocaleString()}</p><p class="clamp">${esc(l.description)}</p><p class="muted"><button class="link-button" data-profile="${esc(l.owner_username)}">@${esc(l.owner_username)}</button> · ${esc(l.category)}</p><button class="button secondary" data-contact="${l.id}">Reveal contact</button><button class="link-button" data-report="listing:${l.id}">Report</button></div></article>`,
-    )
-    .join("");
+  const cards = data.listings.map((l: any) => feedCard(l, "listing")).join("");
   return `${heading("STUDENT MARKETPLACE", "Find something useful", "Browse sale, wanted, and borrowing posts from verified students.")}
-  <section class="toolbar"><label class="search-label">Search Marketplace<input id="market-search" value="${esc(q)}" placeholder="Search items" /></label><label>Listing type<select id="market-type"><option value="">All types</option>${[
+  <section class="toolbar"><label class="search-label">Search Marketplace<span class="search-control"><input id="market-search" value="${esc(marketQuery)}" placeholder="Search items" /><button type="button" data-clear-search="market" aria-label="Clear marketplace search">Clear</button></span></label><label>Listing type<select id="market-type"><option value="">All types</option>${[
     ["for_sale", "For sale"],
     ["wanted_buy", "Wanted to buy"],
     ["for_borrow", "For borrow"],
@@ -297,12 +304,11 @@ async function marketView() {
   <div class="listing-grid">${cards || empty("No matching listings", "Try another search or check back later.")}</div>`;
 }
 async function lostFoundView() {
-  const params = new URLSearchParams({ type: lfType });
+  const params = new URLSearchParams();
+  if (lfType) params.set("type", lfType);
   if (lfCampus) params.set("campus", lfCampus);
   if (lfCategory) params.set("category", lfCategory);
-  const q = (
-    root.querySelector<HTMLInputElement>("#lf-search")?.value ?? ""
-  ).trim();
+  const q = lfQuery.trim();
   if (q) params.set("q", q);
   const [data, cats, matches, universities] = await Promise.all([
     api<any>(`/lost-found/reports?${params}`),
@@ -315,17 +321,12 @@ async function lostFoundView() {
         `/reference/universities/${universities.universities[0].id}/campuses`,
       )
     : { campuses: [] };
-  const cards = data.reports
-    .map(
-      (r: any) =>
-        `<article class="listing-card"><div class="listing-image ${r.report_type === "found" ? "found-image" : ""}">${r.image_id ? `<img src="${imageUrl(r.image_id)}" alt="Photo of ${esc(r.item_name)}" />` : '<span aria-hidden="true">⌕</span>'}</div><div class="listing-body"><div class="card-meta"><span class="tag ${r.report_type === "found" ? "tag-green" : ""}">${esc(r.report_type)}</span><span>${esc(r.campus)}</span></div><button class="card-title" data-detail-report="${r.id}">${esc(r.item_name)}</button><p>${esc(r.location_text)} · ${esc(r.event_date)}</p><p class="clamp">${esc(r.description)}</p><p class="muted"><button class="link-button" data-profile="${esc(r.owner_username)}">@${esc(r.owner_username)}</button> · ${esc(r.category)}</p><button class="button secondary" data-lf-contact="${r.id}">Reveal contact</button><button class="link-button" data-report="lf_report:${r.id}">Report</button></div></article>`,
-    )
-    .join("");
+  const cards = data.reports.map((r: any) => feedCard(r, "report")).join("");
   return `${heading("LOST & FOUND", "Help an item find its way home", "Browse reports or tell the campus community what you lost or found.")}
   <div class="callout"><strong>Possible matches are suggestions only.</strong> A match does not prove ownership. Verify an item privately with its finder.</div>
-  <section class="toolbar"><div class="segmented"><button data-lf-type="lost" class="${lfType === "lost" ? "selected" : ""}">Lost items</button><button data-lf-type="found" class="${lfType === "found" ? "selected" : ""}">Found items</button></div><label class="search-label">Search reports<input id="lf-search" value="${esc(q)}" placeholder="Search item or place" /></label><label>Campus<select id="lf-campus"><option value="">All campuses</option>${campusRows.campuses.map((c: any) => `<option value="${c.id}" ${lfCampus === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label><button class="button primary" data-page="create-report">Report an item</button></section>
+  <section class="toolbar"><div class="segmented"><button data-lf-type="" class="${lfType === "" ? "selected" : ""}">All</button><button data-lf-type="lost" class="${lfType === "lost" ? "selected" : ""}">Lost</button><button data-lf-type="found" class="${lfType === "found" ? "selected" : ""}">Found</button></div><label class="search-label">Search reports<span class="search-control"><input id="lf-search" value="${esc(lfQuery)}" placeholder="Search item or place" /><button type="button" data-clear-search="lf" aria-label="Clear report search">Clear</button></span></label><label>Campus<select id="lf-campus"><option value="">All campuses</option>${campusRows.campuses.map((c: any) => `<option value="${c.id}" ${lfCampus === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label><button class="button primary" data-page="create-report">Report an item</button></section>
   <div class="chip-row"><button class="chip ${lfCategory ? "" : "selected"}" data-lf-category="">All categories</button>${cats.categories.map((c: any) => `<button class="chip ${lfCategory === c.id ? "selected" : ""}" data-lf-category="${c.id}">${esc(c.name)}</button>`).join("")}<button class="chip" data-page="matches">${matches.matches.length} possible matches</button></div>
-  <div class="listing-grid">${cards || empty(`No ${lfType} reports yet`, "Be the first to post a report.")}</div>`;
+  <div class="listing-grid">${cards || empty("No matching reports", "Try another search or post a report.")}</div>`;
 }
 async function accountView() {
   // The verification form is the primary purpose of this page for new
@@ -334,11 +335,13 @@ async function accountView() {
     api<any>("/me"),
     api<any>("/me/verification"),
   ]);
-  const [sessions, prefs, restrictions] = await Promise.all([
-    api<any>("/me/sessions"),
-    api<any>("/me/notification-preferences"),
-    api<any>("/me/restrictions"),
-  ].map((request) => request.catch(() => null as any)));
+  const [sessions, prefs, restrictions] = await Promise.all(
+    [
+      api<any>("/me/sessions"),
+      api<any>("/me/notification-preferences"),
+      api<any>("/me/restrictions"),
+    ].map((request) => request.catch(() => null as any)),
+  );
   const safeSessions = sessions?.sessions ?? [];
   const safePreferences = prefs?.preferences ?? {
     email_lf_matches: false,
@@ -389,8 +392,8 @@ async function publicProfileView() {
   const username = new URLSearchParams(location.search).get("u") ?? "";
   const d = await api<any>(`/profiles/${encodeURIComponent(username)}`);
   const p = d.profile;
-  return `${heading("STUDENT PROFILE", `@${esc(p.username_display)}`, "Verified Campus Share student")}
-    <section class="panel narrow">${p.avatar_media_id ? `<img class="profile-avatar" src="${imageUrl(p.avatar_media_id)}" alt="Profile photo"/>` : ""}<p>${esc(p.bio ?? "")}</p><dl><dt>University</dt><dd>${esc(p.university ?? "—")}</dd><dt>Campus</dt><dd>${esc(p.campus ?? "—")}</dd><dt>Academic unit</dt><dd>${esc(p.academic_unit ?? "—")}</dd><dt>Batch</dt><dd>${esc(p.batch ?? "—")}</dd></dl><button class="button secondary" data-page="marketplace">Back to Marketplace</button></section>`;
+  return `${heading("STUDENT PROFILE", `@${p.username_display}`)}
+    <section class="panel narrow profile-panel">${avatar(p.username_display, p.avatar_media_id)} ${verifiedBadge(p.verification_status === "verified")}<p>${esc(p.bio ?? "")}</p><dl><dt>University</dt><dd>${esc(p.university ?? "—")}</dd><dt>Campus</dt><dd>${esc(p.campus ?? "—")}</dd><dt>Academic unit</dt><dd>${esc(p.academic_unit ?? "—")}</dd><dt>Batch</dt><dd>${esc(p.batch ?? "—")}</dd></dl><button class="button secondary" data-page="marketplace">Back to Marketplace</button></section>`;
 }
 async function detailView(kind: "listing" | "report") {
   const id = new URLSearchParams(location.search).get("id") ?? "";
@@ -405,7 +408,18 @@ async function detailView(kind: "listing" | "report") {
       ? item.media.map((m: any) => m.id)
       : [item.image_id].filter(Boolean);
   const title = kind === "listing" ? item.title : item.item_name;
-  return `${heading(kind === "listing" ? "MARKETPLACE" : "LOST & FOUND", title, `${item.category} · ${item.campus}`)}<section class="panel detail-layout"><div class="detail-gallery">${photos.map((id: string) => `<img src="${imageUrl(id)}" alt="${esc(title)}"/>`).join("") || "<div class='empty'>No photo</div>"}</div><div><p>${esc(item.description)}</p><p>${kind === "listing" ? `ETB ${Number(item.price_etb).toLocaleString()}` : `${esc(item.location_text)} · ${esc(item.event_date)}`}</p><p>Posted by <button class="link-button" data-profile="${esc(item.owner_username)}">@${esc(item.owner_username)}</button></p><button class="button secondary" ${kind === "listing" ? `data-contact="${item.id}"` : `data-lf-contact="${item.id}"`}>Reveal contact</button><button class="link-button" data-report="${kind === "listing" ? "listing" : "lf_report"}:${item.id}">Report</button></div></section><button class="button secondary" data-page="${kind === "listing" ? "marketplace" : "lost-found"}">Back</button>`;
+  const type = String(
+    kind === "listing" ? item.listing_type : item.report_type,
+  ).replaceAll("_", " ");
+  return `${heading(kind === "listing" ? "MARKETPLACE" : "LOST & FOUND", title, `${item.category} · ${item.campus}`)}
+    <section class="panel detail-layout">${gallery(photos, title)}
+      <div class="detail-info"><span class="tag">${esc(type)}</span>
+      <p class="muted">Posted ${esc(relativeTime(item.created_at))}</p>
+      ${kind === "listing" ? `<p class="price">${esc(listingPrice(item.listing_type, item.price_etb))}</p>${item.borrow_days_max ? `<p>Maximum duration · ${esc(item.borrow_days_max)} days</p>` : ""}` : `<p>${esc(item.location_text)} · ${esc(item.event_date)}</p>`}
+      <p class="detail-description">${esc(item.description)}</p>
+      <button class="poster-card" data-profile="${esc(item.owner_username)}">${avatar(item.owner_username, item.owner_avatar_id)}<span>Posted by <strong>@${esc(item.owner_username)}</strong> ${verifiedBadge(item.owner_verified)}</span></button>
+      <div class="button-row"><button class="button primary" ${kind === "listing" ? `data-contact="${esc(item.id)}"` : `data-lf-contact="${esc(item.id)}"`}>Reveal contact</button><button class="link-button" data-report="${kind === "listing" ? "listing" : "lf_report"}:${esc(item.id)}">Report</button></div>
+      </div></section><button class="button secondary" data-page="${kind === "listing" ? "marketplace" : "lost-found"}">Back to feed</button>`;
 }
 async function matchesView() {
   const data = await api<any>("/lost-found/matches");
@@ -581,7 +595,10 @@ async function mfaView(setup: boolean) {
     : `${heading("SECURITY", "Administrator sign-in", "Enter the current six-digit code from your authenticator app.")}<form id="mfa-login" class="panel form-stack narrow"><label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" required /></label><button class="button primary">Continue</button></form>`;
 }
 async function render() {
-  if (loading) return;
+  if (loading) {
+    renderPending = true;
+    return;
+  }
   loading = true;
   try {
     const params = new URLSearchParams(location.search);
@@ -678,6 +695,10 @@ async function render() {
     }
   } finally {
     loading = false;
+    if (renderPending) {
+      renderPending = false;
+      queueMicrotask(() => void render());
+    }
   }
 }
 
@@ -699,10 +720,25 @@ function bindPage() {
       restrictionsPanel.querySelector("#student-appeal-form"),
     );
   }
-  root.querySelector<HTMLInputElement>("#market-search")?.addEventListener(
-    "input",
-    debounce(() => void refreshSection()),
-  );
+  if (page === "account") organizeAccountPanels();
+  bindSearch("market");
+  bindSearch("lf");
+  root
+    .querySelectorAll<HTMLButtonElement>("[data-clear-search]")
+    .forEach((button) =>
+      button.addEventListener("click", () => {
+        const input = root.querySelector<HTMLInputElement>(
+          button.dataset.clearSearch === "market"
+            ? "#market-search"
+            : "#lf-search",
+        );
+        if (input) {
+          input.value = "";
+          input.dispatchEvent(new Event("input"));
+          input.focus();
+        }
+      }),
+    );
   root
     .querySelector<HTMLSelectElement>("#market-type")
     ?.addEventListener("change", (e) => {
@@ -727,10 +763,6 @@ function bindPage() {
       void refreshSection();
     }),
   );
-  root.querySelector<HTMLInputElement>("#lf-search")?.addEventListener(
-    "input",
-    debounce(() => void refreshSection()),
-  );
   root
     .querySelector<HTMLSelectElement>("#lf-campus")
     ?.addEventListener("change", (e) => {
@@ -749,39 +781,8 @@ function bindPage() {
       void refreshSection();
     }),
   );
-  root.querySelectorAll<HTMLElement>("[data-detail-listing]").forEach((x) =>
-    x.addEventListener("click", () => {
-      history.pushState(
-        null,
-        "",
-        `/?page=listing&id=${encodeURIComponent(x.dataset.detailListing!)}`,
-      );
-      page = "listing";
-      void render();
-    }),
-  );
-  root.querySelectorAll<HTMLElement>("[data-detail-report]").forEach((x) =>
-    x.addEventListener("click", () => {
-      history.pushState(
-        null,
-        "",
-        `/?page=report-detail&id=${encodeURIComponent(x.dataset.detailReport!)}`,
-      );
-      page = "report-detail";
-      void render();
-    }),
-  );
-  root.querySelectorAll<HTMLElement>("[data-profile]").forEach((x) =>
-    x.addEventListener("click", () => {
-      history.pushState(
-        null,
-        "",
-        `/?page=profile&u=${encodeURIComponent(x.dataset.profile!)}`,
-      );
-      page = "profile";
-      void render();
-    }),
-  );
+  bindCardNavigation(root);
+  bindGallery();
   bindContactButtons();
   root
     .querySelectorAll<HTMLElement>("[data-report]")
@@ -792,13 +793,16 @@ function bindPage() {
     .querySelector<HTMLFormElement>("#listing-form")
     ?.addEventListener("submit", (e) => {
       e.preventDefault();
-      void publishListing(e.currentTarget as HTMLFormElement);
+      void submitPublication(
+        e.currentTarget as HTMLFormElement,
+        publishListing,
+      );
     });
   root
     .querySelector<HTMLFormElement>("#report-form")
     ?.addEventListener("submit", (e) => {
       e.preventDefault();
-      void publishReport(e.currentTarget as HTMLFormElement);
+      void submitPublication(e.currentTarget as HTMLFormElement, publishReport);
     });
   for (const form of root.querySelectorAll<HTMLTextAreaElement>(
     'textarea[name="description"]',
@@ -1232,17 +1236,198 @@ function bindPage() {
       void completeMfaLogin(new FormData(e.currentTarget as HTMLFormElement));
     });
 }
+function organizeAccountPanels() {
+  const grid = root.querySelector<HTMLElement>(".account-grid");
+  const profile = grid?.querySelector<HTMLElement>(
+    ":scope > .panel:last-child",
+  );
+  const restrictions = root.querySelector<HTMLElement>("#main > section.panel");
+  if (!grid || !profile) return;
+  const panels: HTMLElement[] = [];
+  let panel = document.createElement("section");
+  panel.className = "panel account-panel";
+  panels.push(panel);
+  for (const node of Array.from(profile.childNodes)) {
+    if (node instanceof HTMLElement && node.tagName === "HR") {
+      panel = document.createElement("section");
+      panel.className = "panel account-panel";
+      panels.push(panel);
+    } else {
+      if (node instanceof HTMLElement && node.tagName === "H3") {
+        const title = document.createElement("h2");
+        title.textContent = node.textContent;
+        panel.append(title);
+      } else panel.append(node);
+    }
+  }
+  const existingAvatar =
+    panels[0].querySelector<HTMLImageElement>(".profile-avatar");
+  if (existingAvatar) {
+    const holder = document.createElement("span");
+    holder.className = "avatar";
+    const initial = document.createElement("span");
+    initial.setAttribute("aria-hidden", "true");
+    initial.textContent = (actor?.username ?? "S").charAt(0).toUpperCase();
+    existingAvatar.replaceWith(holder);
+    existingAvatar.classList.remove("profile-avatar");
+    holder.append(initial, existingAvatar);
+  } else {
+    panels[0]
+      .querySelector("h2")
+      ?.insertAdjacentHTML("afterend", avatar(actor?.username, null));
+  }
+  if (actor?.verificationStatus === "verified")
+    panels[0]
+      .querySelector("h2")
+      ?.insertAdjacentHTML("beforeend", ` ${verifiedBadge(true)}`);
+  const activity = panels[4];
+  const deleteButton = activity?.querySelector('[data-page="delete-account"]');
+  if (deleteButton && panels[2]) panels[2].append(deleteButton);
+  if (activity) {
+    const title = document.createElement("h2");
+    title.textContent = "Account activity";
+    activity.prepend(title);
+  }
+  profile.replaceWith(...panels);
+  grid.prepend(panels[0]);
+  if (restrictions) grid.append(restrictions);
+}
 async function refreshSection() {
+  searchVersion++;
   const y = window.scrollY;
   await render();
   window.scrollTo(0, y);
 }
-function debounce(fn: () => void) {
-  let timer: number;
-  return () => {
+function bindCardNavigation(scope: ParentNode) {
+  scope.querySelectorAll<HTMLElement>(".listing-card").forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target instanceof Element && !event.target.closest("button, a"))
+        card.querySelector<HTMLButtonElement>(".card-title")?.click();
+    });
+  });
+  for (const [selector, target, key] of [
+    ["[data-detail-listing]", "listing", "detailListing"],
+    ["[data-detail-report]", "report-detail", "detailReport"],
+    ["[data-profile]", "profile", "profile"],
+  ]) {
+    scope.querySelectorAll<HTMLElement>(selector).forEach((el) =>
+      el.addEventListener("click", () => {
+        const value = el.dataset[key] ?? "";
+        searchVersion++;
+        history.pushState(
+          null,
+          "",
+          `/?page=${target}&${target === "profile" ? "u" : "id"}=${encodeURIComponent(value)}`,
+        );
+        page = target;
+        void render();
+      }),
+    );
+  }
+}
+function bindSearch(kind: "market" | "lf") {
+  const input = root.querySelector<HTMLInputElement>(
+    kind === "market" ? "#market-search" : "#lf-search",
+  );
+  const grid = root.querySelector<HTMLElement>(".listing-grid");
+  if (!input || !grid) return;
+  const status = document.createElement("p");
+  status.className = "search-status";
+  status.setAttribute("role", "status");
+  grid.before(status);
+  let timer = 0;
+  input.addEventListener("input", () => {
+    if (kind === "market") marketQuery = input.value;
+    else lfQuery = input.value;
+    const version = ++searchVersion;
     clearTimeout(timer);
-    timer = window.setTimeout(fn, 350);
+    status.textContent = "Searching…";
+    grid.setAttribute("aria-busy", "true");
+    timer = window.setTimeout(async () => {
+      const params = new URLSearchParams();
+      const q = input.value.trim();
+      if (q) params.set("q", q);
+      if (kind === "market") {
+        if (marketType) params.set("type", marketType);
+        if (marketCategory) params.set("category", marketCategory);
+        if (marketCampus) params.set("campus", marketCampus);
+        if (marketAvailable) params.set("available", "true");
+      } else {
+        if (lfType) params.set("type", lfType);
+        if (lfCategory) params.set("category", lfCategory);
+        if (lfCampus) params.set("campus", lfCampus);
+      }
+      try {
+        const data = await api<any>(
+          `${kind === "market" ? "/marketplace/listings" : "/lost-found/reports"}?${params}`,
+        );
+        if (version !== searchVersion || !grid.isConnected) return;
+        const items = kind === "market" ? data.listings : data.reports;
+        grid.innerHTML =
+          items
+            .map((item: any) =>
+              feedCard(item, kind === "market" ? "listing" : "report"),
+            )
+            .join("") ||
+          empty(
+            "No matches found",
+            "Try a different search or adjust your filters.",
+          );
+        bindCardNavigation(grid);
+        bindImageFallbacks(grid);
+        status.textContent = q ? `${items.length} results` : "";
+      } catch {
+        if (version !== searchVersion || !grid.isConnected) return;
+        grid.innerHTML = empty("Search unavailable", "Try searching again.");
+        status.textContent = "Could not load results.";
+      } finally {
+        if (version === searchVersion) grid.removeAttribute("aria-busy");
+      }
+    }, 350);
+  });
+}
+function bindImageFallbacks(scope: ParentNode) {
+  scope.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+    const fallback = () => {
+      img.hidden = true;
+      img.classList.add("image-unavailable");
+    };
+    img.addEventListener("error", fallback, { once: true });
+    if (img.complete && img.naturalWidth === 0) fallback();
+  });
+}
+function bindGallery() {
+  const track = root.querySelector<HTMLElement>(".detail-gallery");
+  if (!track) return;
+  const count = track.children.length;
+  const label = root.querySelector<HTMLElement>(".gallery-count");
+  const buttons = root.querySelectorAll<HTMLButtonElement>(
+    "[data-gallery-step]",
+  );
+  const index = () =>
+    Math.min(
+      count - 1,
+      Math.max(0, Math.round(track.scrollLeft / (track.clientWidth || 1))),
+    );
+  const update = () => {
+    const current = index();
+    if (label) label.textContent = `${current + 1} / ${count}`;
+    buttons.forEach((button) => {
+      const step = Number(button.dataset.galleryStep);
+      button.disabled = step < 0 ? current === 0 : current === count - 1;
+    });
   };
+  buttons.forEach((button) =>
+    button.addEventListener("click", () => {
+      track.scrollTo({
+        left:
+          (index() + Number(button.dataset.galleryStep)) * track.clientWidth,
+        behavior: "smooth",
+      });
+    }),
+  );
+  track.addEventListener("scroll", update, { passive: true });
+  update();
 }
 function bindContactButtons() {
   root.querySelectorAll<HTMLElement>("[data-contact]").forEach((x) =>
@@ -1311,7 +1496,7 @@ async function publishListing(form: HTMLFormElement) {
     setPage("marketplace");
     flash("Listing published.");
   } catch (e) {
-    flash((e as Error).message);
+    publicationError(form, e);
   }
 }
 async function publishReport(form: HTMLFormElement) {
@@ -1337,7 +1522,45 @@ async function publishReport(form: HTMLFormElement) {
     setPage("lost-found");
     flash("Report published.");
   } catch (e) {
-    flash((e as Error).message);
+    publicationError(form, e);
+  }
+}
+function publicationError(form: HTMLFormElement, error: unknown) {
+  let message = form.querySelector<HTMLElement>(".publication-error");
+  if (!message) {
+    message = document.createElement("p");
+    message.className = "publication-error span-2";
+    message.setAttribute("role", "alert");
+    form.prepend(message);
+  }
+  message.textContent =
+    error instanceof Error
+      ? error.message
+      : "Could not publish. Please try again.";
+}
+async function submitPublication(
+  form: HTMLFormElement,
+  publish: (form: HTMLFormElement) => Promise<void>,
+) {
+  if (form.dataset.submitting === "true") return;
+  const button = form.querySelector<HTMLButtonElement>(
+    'button:not([type="button"])',
+  );
+  const label = button?.textContent ?? "Publish";
+  form.dataset.submitting = "true";
+  form.querySelector(".publication-error")?.remove();
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Publishing…";
+  }
+  try {
+    await publish(form);
+  } finally {
+    delete form.dataset.submitting;
+    if (button) {
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
 }
 async function reportContent(value: string) {
@@ -1660,4 +1883,3 @@ if ("serviceWorker" in navigator)
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 await handleMagicLinks();
 if (!new URLSearchParams(location.search).has("reset")) await render();
-

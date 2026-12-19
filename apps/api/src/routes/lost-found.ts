@@ -39,14 +39,16 @@ export function registerLostFoundRoutes(app: FastifyInstance) {
       if (q.q) {
         values.push(`%${String(q.q).slice(0, 80)}%`);
         where.push(
-          `(r.item_name ILIKE $${values.length} OR r.description ILIKE $${values.length})`,
+          `(r.item_name ILIKE $${values.length} OR r.description ILIKE $${values.length} OR r.location_text ILIKE $${values.length})`,
         );
       }
       values.push(Math.min(Math.max(Number(q.limit) || 20, 1), 50));
       const { rows } = await query<any>(
         `SELECT r.id,r.owner_user_id,r.report_type,r.item_name,r.description,r.location_text,r.event_date,r.expires_at,r.created_at,
-      c.name AS category,ca.name AS campus,u.username_display AS owner_username,ma.id AS image_id
+      c.name AS category,ca.name AS campus,u.username_display AS owner_username,ma.id AS image_id,
+      (p.verification_status='verified') AS owner_verified,p.avatar_media_id AS owner_avatar_id
       FROM lost_found_reports r JOIN categories c ON c.id=r.category_id JOIN campuses ca ON ca.id=r.campus_id JOIN users u ON u.id=r.owner_user_id
+      LEFT JOIN student_profiles p ON p.user_id=u.id
       LEFT JOIN report_media rm ON rm.report_id=r.id LEFT JOIN media_assets ma ON ma.id=rm.media_id AND ma.status='attached'
       WHERE ${where.join(" AND ")} ORDER BY r.created_at DESC LIMIT $${values.length}`,
         values,
@@ -202,8 +204,10 @@ export function registerLostFoundRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { id } = req.params as any;
       const { rows } = await query<any>(
-        `SELECT r.id,r.owner_user_id,r.report_type,r.item_name,r.description,r.location_text,r.event_date,r.status,r.expires_at,r.created_at,c.name AS category,ca.name AS campus,u.username_display AS owner_username,ma.id AS image_id
+        `SELECT r.id,r.owner_user_id,r.report_type,r.item_name,r.description,r.location_text,r.event_date,r.status,r.expires_at,r.created_at,c.name AS category,ca.name AS campus,u.username_display AS owner_username,ma.id AS image_id,
+      (p.verification_status='verified') AS owner_verified,p.avatar_media_id AS owner_avatar_id
       FROM lost_found_reports r JOIN categories c ON c.id=r.category_id JOIN campuses ca ON ca.id=r.campus_id JOIN users u ON u.id=r.owner_user_id
+      LEFT JOIN student_profiles p ON p.user_id=u.id
       LEFT JOIN report_media rm ON rm.report_id=r.id LEFT JOIN media_assets ma ON ma.id=rm.media_id AND ma.status='attached'
       WHERE r.id=$1 AND r.status='active'`,
         [id],
