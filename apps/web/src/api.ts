@@ -56,3 +56,8 @@ export async function refreshCsrf() {
 export function imageUrl(id: string) {
   return `${API}/media/${encodeURIComponent(id)}`;
 }
+export async function fetchImage(id: string): Promise<Blob> {
+  const response = await fetch(imageUrl(id), { credentials: "include" });
+  if (!response.ok) throw new Error("Image could not be loaded.");
+  return response.blob();
+}

@@ -1,4 +1,3 @@
-import { imageUrl } from "./api";
 import { escapeHtml as esc } from "./ui-utils";
 
 export function relativeTime(value: unknown, now = Date.now()): string {
@@ -32,7 +31,7 @@ export function avatar(username: unknown, id: unknown): string {
     String(username || "S")
       .charAt(0)
       .toUpperCase(),
-  )}</span>${id ? `<img src="${esc(imageUrl(String(id)))}" alt="" />` : ""}</span>`;
+  )}</span>${id ? `<img data-media-id="${esc(id)}" alt="" />` : ""}</span>`;
 }
 
 export function gallery(ids: string[], title: string): string {
@@ -40,7 +39,7 @@ export function gallery(ids: string[], title: string): string {
     ? ids
         .map(
           (id) =>
-            `<div class="gallery-slide"><img src="${esc(imageUrl(id))}" alt="${esc(title)}" /><span class="gallery-placeholder" aria-hidden="true">▣</span></div>`,
+            `<div class="gallery-slide"><img data-media-id="${esc(id)}" alt="${esc(title)}" /><span class="gallery-placeholder" aria-hidden="true">▣</span></div>`,
         )
         .join("")
     : '<div class="gallery-slide"><span class="gallery-placeholder">No photo</span></div>';
@@ -54,7 +53,7 @@ export function feedCard(item: any, kind: "listing" | "report"): string {
     listing ? item.listing_type : item.report_type,
   ).replaceAll("_", " ");
   const image = item.image_id
-    ? `<img src="${esc(imageUrl(item.image_id))}" alt="${esc(title)}" loading="lazy" />`
+    ? `<img data-media-id="${esc(item.image_id)}" alt="${esc(title)}" />`
     : "";
   return `<article class="listing-card">
     <button class="listing-image ${item.report_type === "found" ? "found-image" : ""}" data-detail-${kind}="${esc(item.id)}" aria-label="Open ${esc(title)}"><span aria-hidden="true">${listing ? "▣" : "⌕"}</span>${image}</button>
